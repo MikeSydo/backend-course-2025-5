@@ -2,8 +2,10 @@
   "name": "lab5",
   "version": "1.0.0",
   "description": "",
-  "main": "index.js",
+  "main": "main.js",
   "scripts": {
+    "dev": "nodemon main.js -- -h localhost -p 3000 -c ./cache",
+    "start": "nodemon main.js --",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [],
