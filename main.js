@@ -92,15 +92,19 @@ const server = http.createServer(async (req, res) => {
     
     const cachePath = getCachePath(statusCode);
     
-    if (method === 'GET') {
-        await handleGet(res, statusCode, cachePath);
-    } else if (method === 'PUT') {
-        await handlePut(req, res, cachePath);
-    } else if (method === 'DELETE') {
-        await handleDelete(res, cachePath);
-    } else {
-        res.writeHead(405, { 'Content-Type': 'text/plain' });
-        res.end('Method Not Allowed');
+    switch (method) {
+        case 'GET':
+            await handleGet(res, statusCode, cachePath);
+            break;
+        case 'PUT':
+            await handlePut(req, res, cachePath);
+            break;
+        case 'DELETE':
+            await handleDelete(res, cachePath);
+            break;
+        default:
+            res.writeHead(405, { 'Content-Type': 'text/plain' });
+            res.end('Method Not Allowed');
     }
 });
 
@@ -108,6 +112,5 @@ const server = http.createServer(async (req, res) => {
     await ensureCacheDir();
     server.listen(options.port, options.host, () => {
         console.log(`Server listening on http://${options.host}:${options.port}`);
-        console.log(`Cache dir: ${options.cache}`);
     });
 })();
