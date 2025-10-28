@@ -2,6 +2,7 @@ const { program} = require('commander');
 const path = require('path');
 const fs = require('fs').promises;
 const http = require('http');
+const superagent = require('superagent');
 
 program
     .requiredOption('-h, --host <host>')
@@ -19,18 +20,30 @@ async function ensureCacheDir() {
     }
 }
 
+async function fetchFromHttpCat(statusCode) {
+    const response = await superagent.get(`https://http.cat/${statusCode}`).responseType('blob');
+    return response.body;
+}
+
 function getCachePath(statusCode) {
   return path.join(options.cache, `${statusCode}.jpg`);
 }
 
-async function handleGet(res, cachePath) {
+async function handleGet(res, statusCode, cachePath) {
     try {
         const data = await fs.readFile(cachePath);
         res.writeHead(200, { 'Content-Type': 'image/jpeg' });
         res.end(data);
     } catch {
-        res.writeHead(404, { 'Content-Type': 'text/plain' });
-        res.end('Not Found');
+        try {
+            const imageData = await fetchFromHttpCat(statusCode);
+            await fs.writeFile(cachePath, imageData);
+            res.writeHead(200, { 'Content-Type': 'image/jpeg' });
+            res.end(imageData);
+        } catch {   
+            res.writeHead(404, { 'Content-Type': 'text/plain' });
+            res.end('Not Found');
+        }
     }
 }
 
@@ -47,7 +60,7 @@ async function handlePut(req, res, cachePath) {
         await fs.writeFile(cachePath, imageData);
         res.writeHead(201, { 'Content-Type': 'text/plain' });
         res.end();
-        } catch (error) {
+        } catch {
         res.writeHead(500, { 'Content-Type': 'text/plain' });
         res.end('Internal Server Error');
         }
@@ -80,7 +93,7 @@ const server = http.createServer(async (req, res) => {
     const cachePath = getCachePath(statusCode);
     
     if (method === 'GET') {
-        await handleGet(res, cachePath);
+        await handleGet(res, statusCode, cachePath);
     } else if (method === 'PUT') {
         await handlePut(req, res, cachePath);
     } else if (method === 'DELETE') {
