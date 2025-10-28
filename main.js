@@ -4,30 +4,97 @@ const fs = require('fs').promises;
 const http = require('http');
 
 program
-  .requiredOption('-h, --host <host>')
-  .requiredOption('-p, --port <int>')
-  .requiredOption('-c, --cache <path>');
+    .requiredOption('-h, --host <host>')
+    .requiredOption('-p, --port <int>')
+    .requiredOption('-c, --cache <path>');
 
 program.parse(process.argv);
 const options = program.opts();
 
 async function ensureCacheDir() {
-  try {
-    await fs.access(options.cache);
-  } catch {
-    await fs.mkdir(options.cache, { recursive: true });
-  }
+    try {
+        await fs.access(options.cache);
+    } catch {
+        await fs.mkdir(options.cache, { recursive: true });
+    }
 }
 
-const server = http.createServer((req, res) => { 
-    res.writeHead(200, { "Content-Type": "text/plain" });
-    res.end("Server testing");
+function getCachePath(statusCode) {
+  return path.join(options.cache, `${statusCode}.jpg`);
+}
+
+async function handleGet(res, cachePath) {
+    try {
+        const data = await fs.readFile(cachePath);
+        res.writeHead(200, { 'Content-Type': 'image/jpeg' });
+        res.end(data);
+    } catch {
+        res.writeHead(404, { 'Content-Type': 'text/plain' });
+        res.end('Not Found');
+    }
+}
+
+async function handlePut(req, res, cachePath) {
+    const chunks = [];
+  
+    req.on('data', chunk => {
+        chunks.push(chunk);
+    });   
+    
+    req.on('end', async () => {
+        try {
+        const imageData = Buffer.concat(chunks);
+        await fs.writeFile(cachePath, imageData);
+        res.writeHead(201, { 'Content-Type': 'text/plain' });
+        res.end();
+        } catch (error) {
+        res.writeHead(500, { 'Content-Type': 'text/plain' });
+        res.end('Internal Server Error');
+        }
+    });
+}
+
+async function handleDelete(res, cachePath) {
+    try {
+        await fs.unlink(cachePath);
+        res.writeHead(200, { 'Content-Type': 'text/plain' });
+        res.end();
+    } catch {
+        res.writeHead(404, { 'Content-Type': 'text/plain' });
+        res.end('Not Found');   
+    }
+}
+
+const server = http.createServer(async (req, res) => {
+    const url = req.url;
+    const method = req.method;
+    
+    const statusCode = url.substring(1);
+    
+    if (!statusCode) {
+        res.writeHead(400, { 'Content-Type': 'text/plain' });
+        res.end('Bad Request');
+        return;
+    }
+    
+    const cachePath = getCachePath(statusCode);
+    
+    if (method === 'GET') {
+        await handleGet(res, cachePath);
+    } else if (method === 'PUT') {
+        await handlePut(req, res, cachePath);
+    } else if (method === 'DELETE') {
+        await handleDelete(res, cachePath);
+    } else {
+        res.writeHead(405, { 'Content-Type': 'text/plain' });
+        res.end('Method Not Allowed');
+    }
 });
 
 (async () => {
-  await ensureCacheDir();
-  server.listen(options.port, options.host, () => {
-    console.log(`Server listening on http://${options.host}:${options.port}`);
-    console.log(`Cache dir: ${options.cache}`);
-  });
+    await ensureCacheDir();
+    server.listen(options.port, options.host, () => {
+        console.log(`Server listening on http://${options.host}:${options.port}`);
+        console.log(`Cache dir: ${options.cache}`);
+    });
 })();
